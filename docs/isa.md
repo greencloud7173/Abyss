@@ -2,7 +2,7 @@
 
 > **Abyss ISA**(2026-10 起启用此名)是 tiny-gpu 的 32 位 SIMD 指令集。
 > 适用实现:`src/decoder.v`、`src/registers.v`、`src/pc.v`、`src/alu.v`、`src/lsu.v`(2026-10 版本)
-> 状态:`make test matadd`、`make test matmul` 均 PASS,iverilog 无位宽告警
+> 状态:CTest `matadd`、`matmul` 均 PASS,Verilator 无 RTL 告警
 > (已用临时用例逐条验证 B 型六种分支条件、`LUI`/`AUIPC`/`JAL`/`JALR`、以及 6 条移位指令)。
 > **指令格式遵循 RISC-V**(字段位置、funct3/funct7 分派、opcode 低两位为 `11`、custom 段用官方保留编码);
 > 本文描述**当前实现**的语义,与旧版本的差异见第 10 节。

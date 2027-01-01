@@ -3,8 +3,8 @@
 
 Use the RTL tests instead::
 
-    make test raster16x16
-    make test raster128x128
+    cmake --build --preset abyss --target abyss-test-raster16x16
+    cmake --build --preset abyss --target abyss-test-raster128x128
 
 This helper is kept only for historical comparison.  It executes the compiled
 kernel on the Python CPU model rather than the RTL, so it must not be used to

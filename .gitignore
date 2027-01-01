@@ -1,12 +1,13 @@
 */**/__pycache__
-build/
-# Per-test-case artifacts live in test/<case>/build/.
-test/*/build/
-test/logs/*
-!.gitkeep
+.venv/
+.verilator/
+cmake-build-*/
+dist/
 gds/**/*.gltf
 
 .DS_Store
-results.xml
 vide.toml
 *vivado*/
+*llvm*/
+.idea/
+*.log

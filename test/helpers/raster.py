@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -92,7 +93,10 @@ async def run_raster_case(dut, case: str, width: int, height: int,
     pixels = memory_pixels(data_memory, width * height)
 
     # Export even when an assertion below fails, so the image can be inspected.
-    output = REPO_ROOT / "test" / case / "build" / f"{case}.png"
+    output_dir = Path(os.environ.get(
+        "ABYSS_TEST_OUTPUT_DIR",
+        REPO_ROOT / "cmake-build-abyss" / "test" / case))
+    output = output_dir / f"{case}.png"
     save_png(pixels, width, height, output)
     save_pixel_dump(pixels, output.with_suffix(".pixels.bin"))
 

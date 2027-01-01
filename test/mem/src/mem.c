@@ -33,7 +33,8 @@ void kernel(void) {
   bytes[i * 4 + 1] = (signed char)(v >> 8);
   halves[i * 2 + 1] = (short)(v >> 16);
 
-  out[0 * 4 + i] = bytes[i * 4 + 0];
+  // LB sign extension is the behavior under test.
+  out[0 * 4 + i] = bytes[i * 4 + 0]; // NOLINT(bugprone-signed-char-misuse)
   out[1 * 4 + i] = ubytes[i * 4 + 1];
   out[2 * 4 + i] = halves[i * 2 + 1];
   out[3 * 4 + i] = uhalves[i * 2 + 1];

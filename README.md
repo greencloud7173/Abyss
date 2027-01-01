@@ -9,9 +9,9 @@
 > 顶部这张 logo 不是画出来的 —— 它是 **`test/raster512x512` 用例里 Abyss GPU 自己渲染出来的帧缓冲**，
 > 一字未改（`docs/images/logo.png`）。硬件、ISA、编译器和图形结果在这里闭环。
 
-起点是 [tiny-gpu](https://github.com/AdamMajmudar/tiny-gpu) 那个"用不到 15 个文件讲清 GPU 硬件"的教学项目。
+起点是 [tiny-gpu](https://github.com/AdamMajmudar/tiny-gpu) 
 本项目把它的 ISA 换成了与 RISC-V **逐位兼容**的 **Abyss ISA**，并补齐了原生 LLVM/Clang 后端、
-完整的 ISA 手册和一套 C 驱动的硬件回归测试 —— 也就是说，现在写 GPU kernel 不再需要手写汇编，
+完整的 ISA 手册和一套 C 驱动的硬件回归测试，
 直接写 C、用 `clang --target=abyss` 编译即可。
 
 | 层 | 内容 |
@@ -19,7 +19,7 @@
 | RTL | Verilog-2005，4 个 core × 8 线程，每线程独立的 ALU / LSU / PC / 寄存器堆 |
 | ISA | 43 条指令，RV32I + M 兼容（仅 `RET` 为自定义），32 位定长编码 |
 | 编译器 | `clang --target=abyss`（LLVM 22 后端 + Clang target），`ld.lld` 链接 |
-| 验证 | cocotb + Icarus Verilog / **Verilator**，整数与多分辨率光栅化 C 内核用例，逐拍执行 trace |
+| 验证 | cocotb + **Verilator**，整数与多分辨率光栅化 C 内核用例，逐拍执行 trace |
 
 
 ---
@@ -41,23 +41,72 @@
 ## 快速开始
 
 ```bash
-# 依赖：iverilog、cocotb(+python3)、ld.lld；可选 Verilator（快 5×）
-# 编译器与汇编器来自本机的 LLVM 构建（见「C 工具链」一节）
+# 克隆后先独立部署 Python 环境
+python3 tools/bootstrap_python_env.py --check
 
-make test matadd      # 跑单个用例
-make test CASE=matadd # 等价写法
-make test_matadd      # 等价写法
-make sim              # 只构建 RTL 仿真器（build/sim.vvp）
-make compile          # 只把 src/*.v 拼成 build/gpu.v（单文件交给仿真器）
+# CMakePresets + Ninja
+cmake --preset abyss
+cmake --build --preset abyss-tests
+ctest --preset abyss
+
+# 只跑一个用例
+cmake --build --preset abyss-matadd
 ```
 
-运行结束后日志落在 `test/logs/`，里面包含初始数据内存、逐拍执行 trace 和最终数据内存。
+运行结束后日志落在 `cmake-build-abyss/test/<case>/logs/`，里面包含初始数据内存、
+逐拍执行 trace 和最终数据内存。
 
-工具链路径可以在命令行覆盖：
+单个用例也可以直接通过 CTest 运行：
 
 ```bash
-make -C test/matadd ABYSS_CLANG=/path/to/clang LLVM_MC=/path/to/llvm-mc
+ctest --preset abyss -R '^matadd$'
 ```
+
+### CLion 开发入口
+
+仓库完全使用 CMake/Ninja 管理构建，不再维护 Makefile。Python 环境由独立
+脚本部署，CMake 只验证环境并在构建模型和测试时使用它：
+
+```bash
+python3 tools/bootstrap_python_env.py --check
+cmake --preset abyss
+```
+
+引导脚本只依赖 Python 3.10+；它会创建项目内的 `.venv`，并按照
+`tools/requirements-dev.txt` 安装精确锁定的直接及传递依赖。`.venv` 本身
+包含绝对路径和平台相关二进制，因此不提交、不直接跨机器复制。
+
+需要在无网络机器部署时，先在联网机器生成同 Python 小版本和同平台的 wheel 包：
+
+```bash
+python3 tools/bootstrap_python_env.py --download-wheels dist/python-wheels
+# 将 dist/python-wheels/abyss-python-env-*.zip 拷贝到目标机器
+python3 tools/bootstrap_python_env.py --wheel-archive /path/to/abyss-python-env-*.zip
+```
+
+检查现有环境：
+
+```bash
+python3 tools/bootstrap_python_env.py --check
+```
+
+CLion 提供以下自定义目标：
+
+- `abyss-toolchain`：配置并构建本地 `clang`、`llvm-mc`、`llvm-objcopy`、`ld.lld` 和 `clang-tidy`；
+- `abyss-tests-build`：构建 Verilator 模型和全部 kernel；
+- `abyss-test-<case>`：编译并运行指定用例；
+- `abyss-tests`：运行全部用例目标；
+- `abyss-check`：构建后通过 CTest 运行完整测试套件；
+- `abyss-sim`：只构建 Verilator 模型；
+- `abyss-static-analysis`：用 Abyss Clang 和 clang-tidy 检查全部 kernel。
+
+CMake 配置会生成 `cmake-build-abyss/compile_commands.json`，供 CLion 的
+代码索引和诊断使用。索引、编译和静态分析都使用项目本地构建的 Abyss Clang
+及原生 `--target=abyss`。
+
+CTest 用例带有 `abyss-artifacts` fixture；即使直接从 CLion/CTest 启动单个
+测试，也会先通过 Ninja 构建 Verilator 模型和全部 kernel，不依赖预先执行
+某个构建目标。
 
 ---
 
@@ -89,8 +138,7 @@ tools/
   README.md           C 工具链与测试的详细说明
 test/
   helpers/            cocotb 脚手架（内存模型、setup、trace 反汇编）
-  common.mk           所有用例共用的构建规则
-  <case>/             每个用例自带 Makefile + src/ + test_<case>.py
+  <case>/             src/ + test_<case>.py；构建规则统一由根 CMakeLists.txt 管理
 abyss-vivado/         Vivado 工程
 gds/                  GDSII 布局结果
 ```
@@ -145,7 +193,6 @@ gds/                  GDSII 布局结果
 包括 M 扩展 `funct7 = 0000001` 与 `funct3 100/110/111` 的逻辑运算复用）。这意味着：
 
 - 可以用 `llvm-mc -arch=abyss` 汇编，也可以用 RISC-V 工具链交叉验证编码；
-- 编译器只需要把 RISC-V 那套 lowering 搬过来，几乎没有"新语义"要发明。
 
 几条实现上的约定：
 
@@ -159,23 +206,23 @@ gds/                  GDSII 布局结果
 
 ## C 工具链
 
-这是一条**真正的编译器链路**，不是文本替换：
+这是一条真正的编译器链路，不是文本替换：
 
 ```
 src/<case>.c
   │  clang --target=abyss -O2 -fno-pic -fno-delete-null-pointer-checks -nostdlib -c
   ▼
-build/<case>.o ──┐
+CMake 构建目录/<case>.o ──┐
                  ├─ ld.lld --image-base=0 -Ttext=0 -e _start
 src/start.s      │
   │ llvm-mc      │
   ▼              │
-build/start.o ───┘
+CMake 构建目录/start.o ───┘
   ▼
-build/<case>.elf
+CMake 构建目录/<case>.elf
   │  llvm-objcopy -O binary --only-section=.text
   ▼
-build/<case>.bin  →  cocotb 载入 program memory → RTL 仿真
+CMake 构建目录/<case>.bin  →  cocotb 载入 program memory → Verilator
 ```
 
 ### LLVM 后端
@@ -242,7 +289,7 @@ A[i] = a[i];
 
 每个用例的流程是"写 C → 编译链接 → 载入 RTL → 跑完 `done` → 用 Python 参考模型逐字比对内存"。
 数据内存上电全为 0，测试输入由 C 内核自己写入；Python 只保留参考模型和断言，不再预填 DRAM。
-构建时会在 `test/<case>/build/<case>.s` 保留生成的汇编文件。
+构建时会在 `cmake-build-abyss/test/<case>/<case>.s` 保留生成的汇编文件。
 
 | 用例 | 覆盖内容 |
 | - | - |
@@ -257,20 +304,20 @@ A[i] = a[i];
 | `raster16x16` … `raster1024x1024` | C 编写的无分支光栅化内核（边函数 + 梯度着色），输出 PNG 并与 Python 参考模型逐像素比对 |
 
 光栅化用例是这个项目的"图形验收"：kernel 在最多 128 个线程上把三角形画进帧缓冲，
-跑完把结果写成 `test/<case>/build/<case>.png` + `.pixels.bin`。
+跑完把结果写成 `cmake-build-abyss/test/<case>/<case>.png` + `.pixels.bin`。
 **README 顶部那张 logo 就是这条流水线的产物**，直接来自 `raster512x512`，
 没有经过任何后处理：
 
 ```bash
-make test raster512x512
-cp test/raster512x512/build/raster512x512.png docs/images/logo.png
+cmake --build --preset abyss --target abyss-test-raster512x512
+cp cmake-build-abyss/test/raster512x512/raster512x512.png docs/images/logo.png
 ```
 
 全部用例通过（cocotb 2.1，Icarus Verilog 13 与 Verilator 5.046 两套后端结果一致），iverilog 与 Verilator 零告警。
 
 ### 仿真器选择
 
-`make test <case>` **默认走 Verilator**（比 iverilog 快 5 倍以上，拍数完全一致）：
+所有测试统一走 Verilator：
 
 | 用例 | icarus | verilator |
 | - | - | - |
@@ -279,14 +326,13 @@ cp test/raster512x512/build/raster512x512.png docs/images/logo.png
 | `matadd` | 1.6 s | 0.8 s |
 
 ```bash
-make test raster128x128              # 默认 Verilator
-make test raster128x128 SIM=icarus   # 需要回退到 iverilog 时
+cmake --build --preset abyss --target abyss-test-raster128x128
 ```
 
 Verilator 的安装（无需 root）与变量覆盖见 [`test/README.md`](test/README.md)。
 ❗ 两个仿真器对 `INT_MIN / -1` 这种有符号除法溢出的定义不同（Icarus 回绕成 `0x80000000`，
 Verilator 给 `0`），`alu.v` 现在把该情况显式钉成 RISC-V 语义。
-仿真可以在 `test/logs/` 里看到逐拍 trace：
+仿真可以在 CMake 构建目录的日志文件中看到逐拍 trace：
 
 ![execution trace](docs/images/trace.png)
 
@@ -318,7 +364,6 @@ Verilator 给 `0`），`alu.v` 现在把该情况显式钉成 RISC-V 语义。
 - [ ] memory coalescing
 - [ ] 流水线与 warp 调度
 - [ ] 后端支持向量类型，把矩阵宏换成 `__attribute__((matrix_type))` + Clang builtins
-- [ ] Tiny Tapeout 流片适配
 - [ ] Vivado环境移植
 
 ---

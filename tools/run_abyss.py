@@ -2,7 +2,8 @@
 """DEPRECATED: Python functional simulation is obsolete.
 
 The supported verification path is the RTL simulation driven by cocotb
-(``make test <case>``).  Do not use this script to validate the raster or GPU
+(``cmake --build --preset abyss --target abyss-test-<case>``).  Do not use this
+script to validate the raster or GPU
 tests, and do not use it to generate reference images.
 
 Small functional simulator for the Abyss ISA.  It implements the Abyss instructions used by the
@@ -17,8 +18,10 @@ import os
 import struct
 import subprocess
 import tempfile
+from pathlib import Path
 
-OBJCOPY = "/home/greencloud7173/llvm-project/build/bin/llvm-objcopy"
+OBJCOPY = str(Path(__file__).resolve().parents[1]
+              / "llvm-project/build/bin/llvm-objcopy")
 
 
 def sext(value, bits):

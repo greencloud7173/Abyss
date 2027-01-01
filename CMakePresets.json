@@ -1,0 +1,54 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24
+  },
+  "configurePresets": [
+    {
+      "name": "abyss",
+      "displayName": "Abyss (Ninja, RelWithDebInfo)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/cmake-build-abyss",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "ABYSS_LLVM_BUILD_DIR": "${sourceDir}/llvm-project/build",
+        "ABYSS_VENV": "${sourceDir}/.venv"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "abyss",
+      "configurePreset": "abyss"
+    },
+    {
+      "name": "abyss-tests",
+      "configurePreset": "abyss",
+      "targets": [
+        "abyss-tests-build"
+      ]
+    },
+    {
+      "name": "abyss-matadd",
+      "configurePreset": "abyss",
+      "targets": [
+        "abyss-test-matadd"
+      ]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "abyss",
+      "configurePreset": "abyss",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4
+      }
+    }
+  ]
+}

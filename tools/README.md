@@ -1,21 +1,21 @@
 # Abyss C 工具链与测试
 
-当前测试不再使用 `abysscc` 或 `riscv2abyss.py`。每个 `test/<case>/` 目录都有自己的
-`Makefile`，直接使用本仓库构建出的原生 Abyss Clang：
+当前测试不再使用 `abysscc` 或 `riscv2abyss.py`，也不再维护 Makefile。
+根目录 `CMakeLists.txt` 统一驱动原生 Abyss Clang、LLD、Verilator 和 CTest：
 
 ```
 test/<case>/src/<case>.c
   │  clang --target=abyss -O2 -fno-delete-null-pointer-checks \
   │       -fno-vectorize -fno-slp-vectorize -c
   ▼
-build/<case>.o
+cmake-build-abyss/test/<case>/<case>.o
   │  ld.lld --image-base=0 -Ttext=0 -e _start  +  start.o
   ▼
-build/<case>.elf
+cmake-build-abyss/test/<case>/<case>.elf
   │  llvm-objcopy -O binary --only-section=.text
   ▼
-build/<case>.bin
-  │  cocotb + iverilog
+cmake-build-abyss/test/<case>/<case>.bin
+  │  cocotb + Verilator
   ▼
 RTL 测试
 ```
@@ -25,52 +25,45 @@ RTL 测试
 ## 构建与运行
 
 ```bash
-cd /home/greencloud7173/tiny-gpu
-
-make test matadd
-make test matmul
-make test shift
-make test mem
-make test div
-make test slt
-make test logic
-make test raster16x16
-make test raster32x32
-make test raster64x64
-make test raster128x128
+python3 tools/bootstrap_python_env.py --check
+cmake --preset abyss
+cmake --build --preset abyss-tests
+ctest --preset abyss
 ```
 
-等价写法：
+CMake 为每个测试目录自动定义目标：
 
-```bash
-make test CASE=matadd
-make test_matadd
-make -C test/matadd
-```
-
-每个测试目录自行负责：
-
-- `build/<case>.o`：`clang --target=abyss` 编译 C
-- `build/start.o`：`llvm-mc` 汇编启动 stub
-- `build/<case>.elf`：`ld.lld` 链接
-- `build/<case>.bin`：提取 `.text`
-- 调用根目录的 `make sim` 构建共享 RTL 仿真器，再运行 cocotb
+- `abyss-kernel-<case>`：生成 `.s/.o/.elf/.bin`
+- `abyss-test-<case>`：编译并运行指定 cocotb 用例
+- `abyss-tests-build`：构建共享 Verilator 模型和全部 kernel
+- `abyss-tests`：运行全部测试目标
+- `ctest --preset abyss`：通过 CTest 运行测试
 - DRAM 上电全为 0；C 内核负责写入测试输入，Python 只提供参考模型和断言
-- 每次构建都会保留 `build/<case>.s`，方便检查生成的汇编
+- 每次构建都会保留生成的汇编文件，方便检查
 
-测试产物位于 `test/<case>/build/`，已被 `.gitignore` 忽略。
+测试产物位于 `cmake-build-abyss/test/<case>/`。
 
 ## 依赖
 
-- `build-abyss-clang/bin/clang`：只包含 Abyss target 的本地 Clang
-- `build/bin/llvm-mc`、`build/bin/llvm-objcopy`
+- `llvm-project/build/bin/clang`：只包含 Abyss target 的本地 Clang
+- `llvm-project/build/bin/llvm-mc`、`llvm-objcopy`
 - `ld.lld`（LLD 22 可用）
-- `iverilog`、`cocotb`
+- `Verilator`、`cocotb`
 
-路径可以在命令行覆盖，例如：
+Python 环境不要从其他机器直接复制。克隆后运行：
 
 ```bash
-make -C test/matadd ABYSS_CLANG=/path/to/clang LLVM_MC=/path/to/llvm-mc
+python3 tools/bootstrap_python_env.py --check
+```
+
+依赖锁定在 `requirements-dev.txt`；`requirements-dev.in` 只记录直接依赖。
+`bootstrap_python_env.py` 同时支持通过 `--wheel-dir`/`--wheel-archive` 离线安装，
+`--download-wheels` 会生成当前 Python 版本和平台对应的可分发 wheel 包。
+
+CMake 变量可以在配置时覆盖，例如：
+
+```bash
+cmake --preset abyss -DABYSS_CLANG=/path/to/clang
 ```
 
 ## 目录内容
@@ -198,8 +191,8 @@ vector/matrix 类型的 lowering，所以这里先用标准 C 二维数组 + `_S
 运行 RTL 测试：
 
 ```bash
-make test raster16x16
-make test raster64x64
+cmake --build --preset abyss --target abyss-test-raster16x16
+cmake --build --preset abyss --target abyss-test-raster64x64
 ```
 
 ### 调整三角形顶点
@@ -245,8 +238,8 @@ C 点的角为钝角，三条边长互不相等。只改某个用例时，在该
 测试的期望像素模型会读取同名宏，因此只需修改 C 顶点，不需要再改
 `test/helpers/raster.py` 里的公式。
 
-测试结束后会生成 `test/rasterNxN/build/rasterNxN.png`，同时导出
-`test/rasterNxN/build/rasterNxN.pixels.bin`（原始 32 位像素字）。
+测试结束后会生成 `cmake-build-abyss/test/rasterNxN/rasterNxN.png`，同时导出
+`cmake-build-abyss/test/rasterNxN/rasterNxN.pixels.bin`（原始 32 位像素字）。
 
 RTL 配置为 **4 个 CU，每个 CU 8 线程/块**（`src/gpu.v` 中的
 `NUM_CORES=4`、`THREADS_PER_BLOCK=8`）。仿真耗时随像素数增长，实测
@@ -255,12 +248,12 @@ RTL 配置为 **4 个 CU，每个 CU 8 线程/块**（`src/gpu.v` 中的
 `256x256` 及以上需要数十分钟到数小时，但**必须继续使用 RTL**。
 
 Python 功能模拟已过时，不再作为验证或生成参考图的手段。测试只接受
-cocotb + Icarus RTL 的结果。
+cocotb + Verilator RTL 的结果。
 
 也可以把已有的像素数据交给独立工具：
 
 ```bash
-python3 tools/pixels_to_image.py test/raster16x16/build/raster16x16.pixels.bin \
+python3 tools/pixels_to_image.py cmake-build-abyss/test/raster16x16/raster16x16.pixels.bin \
   --width 16 --height 16 -o /tmp/raster16x16.png
 ```
 
@@ -276,5 +269,5 @@ python3 tools/pixels_to_image.py test/raster16x16/build/raster16x16.pixels.bin \
 测试验证或生成验收图片**。所有测试结果必须来自 RTL：
 
 ```bash
-make test matmul
-make test raster16x16
+cmake --build --preset abyss --target abyss-test-matmul
+cmake --build --preset abyss --target abyss-test-raster16x16

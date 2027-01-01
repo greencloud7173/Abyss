@@ -26,7 +26,7 @@ from .memory import Memory
 from .setup import setup
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OBJCOPY = "/home/greencloud7173/llvm-project/build/bin/llvm-objcopy"
+DEFAULT_OBJCOPY = str(REPO_ROOT / "llvm-project/build/bin/llvm-objcopy")
 
 
 def _find_binary(name: str, case: str | None = None) -> Path:
@@ -35,7 +35,7 @@ def _find_binary(name: str, case: str | None = None) -> Path:
     Accepted forms:
       * an absolute/relative path to a ``.bin`` or ``.o`` file;
       * a bare artifact name such as ``"matadd"``, looked up in
-        ``test/<case>/build/`` and then ``test/*/build/``.
+        the CMake build tree under ``test/<case>/``.
     """
     path = Path(name)
     if path.suffix in (".bin", ".o"):
@@ -46,26 +46,34 @@ def _find_binary(name: str, case: str | None = None) -> Path:
         name = path.stem
 
     patterns: list[str] = []
+    cmake_build_dir = os.environ.get("ABYSS_TEST_BINARY_DIR")
+    if cmake_build_dir:
+        candidate = Path(cmake_build_dir) / f"{name}.bin"
+        if candidate.is_file():
+            return candidate
+        candidate = Path(cmake_build_dir) / f"{name}.o"
+        if candidate.is_file():
+            return candidate
     if case:
         patterns += [
-            f"test/{case}/build/{name}.bin",
-            f"test/{case}/build/{name}.o",
+            f"cmake-build-*/test/{case}/{name}.bin",
+            f"cmake-build-*/test/{case}/{name}.o",
         ]
     patterns += [
-        f"test/*/build/{name}.bin",
-        f"test/*/build/{name}.o",
+        f"cmake-build-*/test/*/{name}.bin",
+        f"cmake-build-*/test/*/{name}.o",
     ]
 
     for pattern in patterns:
         matches = sorted(REPO_ROOT.glob(pattern))
         if matches:
-            # Prefer the flat binary produced by the per-case Makefile.
+            # Prefer the flat binary produced by CMake.
             bins = [match for match in matches if match.suffix == ".bin"]
             return bins[0] if bins else matches[0]
 
     hint = case or "<case>"
     raise FileNotFoundError(
-        f"binary not found: {name!r}; run `make test {hint}` first"
+        f"binary not found: {name!r}; build the '{hint}' CMake test target first"
     )
 
 
